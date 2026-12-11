@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Squirrels leader ratios</title>
+<meta name="claude:search" content="A term-by-term tracker for a youth section's leader and child numbers. Leaders and children are added with the term point they join and leave, and a dual-axis step chart shows both counts against an outdoor ratio threshold line, highlighting any shortfall. Clicking a time point lists who joins and leaves. Like a staffing ratio planner or headcount timeline.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:opsz,wght@6..12,400;6..12,700;6..12,900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: practical volunteer kit — calm, clear, a bit warm.
+   IDEA: the leader's term planner pinned in the hut — columns per term point.
+   PICTURE: dual-axis step chart, one column per time point, shortfalls shaded red.
+   COLOUR and TYPE: white / deep plum night; Scouts purple leaders, teal children, Squirrel red threshold; Nunito Sans.
+   LAYOUT: chart first, detail panel beside it, then term table, people, terms. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15101d);--ink:light-dark(#1b1424,#f2eef8);--mut:light-dark(#5d5568,#b3aac0);--line:light-dark(#e6e1ec,#2f2839);--panel:light-dark(#f6f3fa,#1e1829);--lead:light-dark(#5c3c92,#b49ae6);--kid:light-dark(#067a7c,#35c4c6);--red:light-dark(#d4290f,#ff6a4d);--redbg:light-dark(#fdebe7,#3a1a17);--ok:light-dark(#1f7a3a,#5fd38a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1240px;margin:0 auto}
+h1,h2{line-height:1.1;margin:0;text-wrap:balance}h1{font-size:clamp(30px,4.5vw,44px);font-weight:900}h2{font-size:24px;font-weight:900;margin-bottom:12px}
+.mut{color:var(--mut)}.small{font-size:14px}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);cursor:pointer;font-weight:700}
+button.pri{background:var(--lead);border-color:var(--lead);color:#fff}button.danger{color:var(--red)}
+button:focus-visible,select:focus-visible,input:focus-visible,.hit:focus-visible{outline:3px solid var(--lead);outline-offset:2px}
+select,input{min-height:44px;padding:0 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);max-width:100%}
+.fig{position:relative;min-height:360px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{border-top:4px solid var(--lead);background:var(--panel)}
+.verdict{font-size:19px;font-weight:700;margin:10px 0 0}.verdict.bad{color:var(--red)}.verdict.good{color:var(--ok)}
+.note{margin-top:10px;padding:10px 14px;border-radius:10px;background:var(--redbg);font-size:14px}
+.note[hidden]{display:none}
+</style>
+<nav class="tabs" aria-label="Squirrels tools"><a href="./">Parent helpers</a><a href="ratios.html" aria-current="page">Leader ratios</a></nav>
+<style>.tabs{display:flex;gap:4px;padding:10px max(4vw,16px) 0;max-width:1240px;margin:0 auto;font-weight:700}.tabs a{padding:10px 16px;border-radius:10px 10px 0 0;color:var(--lead);text-decoration:none;min-height:44px;display:inline-flex;align-items:center}.tabs a[aria-current]{background:var(--lead);color:#fff}</style>
+<header class="top"><div class="band">
+  <h1>Drey ratio tracker</h1>
+  <p class="mut" style="margin:6px 0 0">Outdoor activities: 1 leader for every 4 Squirrels, plus the leader in charge.</p>
+  <p class="verdict" id="verdict">Loading saved data…</p>
+  <div class="note" id="note" hidden></div>
+</div></header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin-bottom:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.sw{width:22px;height:0;border-top:3px solid}.sw.d{border-top-style:dashed}.sw.b{height:12px;border:0;background:var(--redbg)}
+.det{background:var(--panel);border-radius:14px;padding:18px}
+.det h3{margin:0;font-size:20px;line-height:1.2}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.figs div{background:var(--bg);border-radius:10px;padding:8px}.figs b{display:block;font-size:30px;line-height:1.1}.figs small{font-size:13px;color:var(--mut)}
+.st{font-weight:700;margin:0 0 12px}.st.bad{color:var(--red)}.st.good{color:var(--ok)}
+.det h4{margin:12px 0 4px;font-size:15px}.det ul{margin:0;padding-left:18px}.det li{margin:2px 0}
+.tag{font-size:12px;font-weight:700;padding:1px 6px;border-radius:6px;color:#fff;margin-left:4px}.tag.l{background:var(--lead)}.tag.c{background:var(--kid)}
+.nav{display:flex;gap:8px;margin-top:14px}.nav button{flex:1}
+.tog{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}.tog input{min-height:0;width:18px;height:18px;accent-color:var(--lead)}
+.notes{display:grid;border-top:2px solid var(--line);font-size:13px;line-height:1.35}.notes[hidden]{display:none}
+.nt{padding:6px 14% 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+.nt>div{cursor:pointer;border-radius:6px;padding:2px 3px;overflow-wrap:break-word}.nt>div:last-child{text-align:right}.nt>div.on{background:var(--panel);outline:1.5px dashed var(--ink)}
+.nt h5{margin:0 0 2px;font-size:12px;color:var(--mut);font-weight:700}
+.nt .j,.nt .x{display:block}.nt .j::before{content:"+ ";color:var(--ok);font-weight:900}.nt .x::before{content:"− ";color:var(--red);font-weight:900}
+.nt .rl{font-weight:700;color:var(--lead)}.nt .rc{color:var(--kid)}.nt .none{color:var(--mut)}
+@media(max-width:600px){.notes{font-size:12px}.nt{grid-template-columns:minmax(0,1fr)}.nt>div:last-child{text-align:left}}
+</style>
+<section class="band">
+  <div class="main">
+    <div>
+      <div class="legend">
+        <span><i class="sw" style="border-color:var(--lead)"></i>Leaders (left axis)</span>
+        <span><i class="sw" style="border-color:var(--kid)"></i>Children (right axis)</span>
+        <span><i class="sw d" style="border-color:var(--red)"></i>Outdoor max children (right axis)</span>
+        <span><i class="sw b"></i>Ratio not met</span>
+        <label class="tog"><input type="checkbox" id="showNotes" checked> Show who joins and leaves</label>
+      </div>
+      <div class="fig"><svg id="chart" role="img" aria-label="Leaders and children by term, with outdoor ratio threshold"></svg></div>
+      <div class="notes" id="notes"></div>
+      <p class="small mut" style="margin:10px 0 0">Select a term start or end to see the detail. <b style="color:var(--ok)">+</b> joins, <b style="color:var(--red)">−</b> leaves.</p>
+    </div>
+    <aside class="det" id="detail" aria-live="polite"></aside>
+  </div>
+</section>
+
+<style>
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mut);font-weight:700}td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.sel td{background:var(--panel)}tbody tr{cursor:pointer}
+.bad{color:var(--red);font-weight:700}.good{color:var(--ok)}
+</style>
+<section class="band">
+  <h2>Term by term</h2>
+  <table class="stack"><thead><tr><th>Term</th><th>Leaders</th><th>Children</th><th>Outdoor max</th><th>Status</th><th>Joining</th><th>Leaving</th></tr></thead><tbody id="tbl"></tbody></table>
+</section>
+
+<style>
+.add{display:flex;flex-wrap:wrap;gap:8px;align-items:end;background:var(--panel);padding:14px;border-radius:14px;margin-bottom:16px}
+.add label{display:flex;flex-direction:column;font-size:13px;font-weight:700;color:var(--mut);gap:3px}
+.add input[type=text]{width:200px}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+@media(max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}}
+.plist{list-style:none;margin:0;padding:0}
+.plist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
+.plist .nm{font-weight:700}.plist .ctl{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}
+.plist .ctl select{flex:1 1 140px}
+h3.ph{font-size:18px;margin:0 0 4px}
+</style>
+<section class="band">
+  <h2>Leaders and children</h2>
+  <p class="small mut" style="margin:-4px 0 12px">Starters count from the start of their first term. Leavers stay counted until the end of their last term. Count every leader who can be included in the ratio. Children are recorded by initials only.</p>
+  <form class="add" id="addP">
+    <label id="pNameL">Initials<input type="text" id="pName" required maxlength="5" placeholder="e.g. AT" autocapitalize="characters"></label>
+    <label>Role<select id="pRole"><option value="child">Child</option><option value="leader">Leader</option></select></label>
+    <label>First term<select id="pJoin"></select></label>
+    <label>Last term<select id="pLeave"></select></label>
+    <button class="pri" type="submit">Add</button>
+  </form>
+  <p id="sampleBar" class="small" hidden>These are sample entries. <button type="button" id="clearSample" class="danger">Remove all sample entries</button></p>
+  <div class="cols">
+    <div><h3 class="ph" id="hL">Leaders</h3><ul class="plist" id="listL"></ul></div>
+    <div><h3 class="ph" id="hC">Children</h3><ul class="plist" id="listC"></ul></div>
+  </div>
+</section>
+
+<section class="band">
+  <h2>Terms</h2>
+  <p class="small mut" style="margin:-4px 0 12px">Each term gives two time points: its start and its end. Pre-filled with Hampshire 2026–27 school terms.</p>
+  <form class="add" id="addT">
+    <label>Term name<input type="text" id="tName" required maxlength="40" placeholder="Autumn 2027"></label>
+    <label>Starts<input type="date" id="tStart" required></label>
+    <label>Ends<input type="date" id="tEnd" required></label>
+    <button class="pri" type="submit">Add term</button>
+  </form>
+  <ul class="plist" id="listT"></ul>
+  <p class="small mut" id="tMsg"></p>
+</section>
+
+<section class="band" id="backup">
+  <h2>Backup</h2>
+  <p class="small mut" style="margin:-4px 0 12px"><span id="saveMsg"></span> Only you can edit it: the data stays in this browser and nothing is sent to GitHub. Export a backup to keep a copy or move it to another device.</p>
+  <div class="add"><button type="button" class="pri" id="exportBtn">Export backup</button><label class="pri" style="flex-direction:row;align-items:center"><span style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);font-weight:700;font-size:16px;color:var(--ink);cursor:pointer">Import backup</span><input type="file" id="importFile" accept="application/json,.json" style="position:absolute;width:1px;height:1px;opacity:0"></label></div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const pd=s=>{const[y,m,d]=String(s).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
+const fd=s=>pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+const todayStr=(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`})();
+
+let terms=[],people=[],pts=[],rows=[],sel=-1;
+
+function compute(){
+  const ts=[...terms].sort((a,b)=>a.start<b.start?-1:1);
+  pts=[];ts.forEach(t=>{pts.push({key:t.id+':s',t,end:false,date:t.start,label:t.name+' start'});pts.push({key:t.id+':e',t,end:true,date:t.end,label:t.name+' end'})});
+  const ix={};pts.forEach((p,i)=>ix[p.key]=i);
+  const pos=p=>{let j=ix[p.join]??-1,l=p.leave?(ix[p.leave]??Infinity):Infinity;if(j>=0&&j%2)j=j+1<pts.length?j+1:-1;if(l!==Infinity&&l%2===0)l--;return{j,l}};
+  rows=pts.map((p,i)=>{
+    const here=people.filter(x=>{const q=pos(x);return q.j>=0&&q.j<=i&&i<=q.l});
+    const L=here.filter(x=>x.role==='leader').length,C=here.length-L;
+    const thr=Math.max(0,L-1)*4,need=C?Math.ceil(C/4)+1:0,short=Math.max(0,need-L);
+    return{L,C,thr,need,short,join:people.filter(x=>pos(x).j===i),leave:people.filter(x=>pos(x).l===i)};
+  });
+  if(sel<0||sel>=pts.length){let c=0;pts.forEach((p,i)=>{if(p.date<=todayStr)c=i});sel=pts.length?c:-1}
+}
+const status=r=>r.short?`<span class="bad">Short by ${r.short} leader${r.short>1?'s':''}</span>`:(r.C||r.L?`<span class="good">OK · room for ${r.thr-r.C} more</span>`:'—');
+const names=(a)=>a.length?a.map(x=>`${esc(x.name)}<span class="tag ${x.role==='leader'?'l':'c'}">${x.role==='leader'?'L':'C'}</span>`).join(', '):'';
+
+function render(){
+  compute();
+  const bad=rows.map((r,i)=>r.short&&!(i%2)?i:-1).filter(i=>i>=0),nT=pts.length/2;
+  const v=$('verdict');
+  if(!pts.length){v.className='verdict';v.textContent='Add a term below to start.'}
+  else if(bad.length){const f=bad.find(i=>pts[i].date>=todayStr)??bad[0];v.className='verdict bad';v.textContent=`Outdoor ratio not met in ${bad.length} of ${nT} terms. ${pts[f].date>=todayStr?'Next':'First'}: ${pts[f].t.name}, ${rows[f].short} more leader${rows[f].short>1?'s':''} needed.`}
+  else{v.className='verdict good';v.textContent=`Outdoor ratio met in all ${nT} terms.`}
+  notes();draw();detail();table();safe('people',lists);safe('terms',termList);opts();
+}
+
+const svg=$('chart');
+function draw(){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
+  const n=pts.length,nt=n/2;if(!n){svg.innerHTML='';notes();return}
+  const nar=W<520,m={l:nar?28:44,r:nar?30:48,t:14,b:nar?40:46},pw=W-m.l-m.r,ph=H-m.t-m.b,slot=pw/nt,pad=slot*(nar?.07:.14),bw=slot-2*pad;
+  const px=i=>m.l+Math.floor(i/2)*slot+pad+(i%2?bw:0);
+  const maxC=Math.max(4,...rows.map(r=>Math.max(r.C,r.thr))),N=Math.max(2,Math.ceil((maxC+1)/4));
+  const maxL=Math.max(1,...rows.map(r=>r.L)),s=Math.ceil((maxL+1)/N),LM=N*s;
+  const yR=v=>m.t+ph*(1-v/(4*N)),yL=v=>m.t+ph*(1-v/LM);
+  let o='';
+  for(let k=0;k<=N;k++){const y=m.t+ph*(1-k/N);
+    o+=`<line x1="${m.l}" x2="${m.l+pw}" y1="${y}" y2="${y}" stroke="var(--line)"/>`+
+    `<text x="${m.l-8}" y="${y+4}" text-anchor="end" font-size="13" fill="var(--lead)" font-weight="700">${k*s}</text>`+
+    `<text x="${m.l+pw+8}" y="${y+4}" font-size="13" fill="var(--kid)" font-weight="700">${k*4}</text>`}
+  for(let t=0;t<nt;t++){const a=rows[2*t],b=rows[2*t+1],x=px(2*t);
+    o+=`<rect x="${x}" y="${m.t}" width="${bw}" height="${ph}" rx="6" fill="${a.short||b.short?'var(--redbg)':'var(--panel)'}" fill-opacity="${a.short||b.short?1:.9}"/>`;
+    const p=pts[2*t],yr=p.date.slice(2,4),nm=nar?esc(p.t.name.split(' ')[0].slice(0,3))+" ’"+yr:esc(p.t.name);
+    o+=`<text x="${x+bw/2}" y="${m.t+ph+18}" text-anchor="middle" font-size="${nar?12:13}" font-weight="700" fill="var(--ink)">${nm}</text>`;
+    if(bw>110)o+=`<text x="${x}" y="${m.t+ph+34}" font-size="12" fill="var(--mut)">${esc(sd(p.date))}</text><text x="${x+bw}" y="${m.t+ph+34}" text-anchor="end" font-size="12" fill="var(--mut)">${esc(sd(pts[2*t+1].date))}</text>`;
+  }
+  if(sel>=0){const x=px(sel);o+=`<line x1="${x}" x2="${x}" y1="${m.t}" y2="${m.t+ph}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="3 4"/>`}
+  const seg=(f,y)=>{let d='';for(let t=0;t<nt;t++){const a=rows[2*t],b=rows[2*t+1];d+=`M${px(2*t)},${y(f(a))}H${px(2*t+1)}V${y(f(b))}`}return d};
+  o+=`<path d="${seg(r=>r.C,yR)}" fill="none" stroke="var(--kid)" stroke-width="3.5" stroke-linejoin="round"/>`;
+  o+=`<path d="${seg(r=>r.L,yL)}" fill="none" stroke="var(--lead)" stroke-width="3.5" stroke-linejoin="round"/>`;
+  o+=`<path d="${seg(r=>r.thr,yR)}" fill="none" stroke="var(--red)" stroke-width="2.5" stroke-dasharray="7 5"/>`;
+  rows.forEach((r,i)=>{const x=px(i),big=i===sel?6.5:5;
+    if(r.short)o+=`<circle cx="${x}" cy="${yR(r.C)}" r="11" fill="none" stroke="var(--red)" stroke-width="2.5"/>`;
+    o+=`<circle cx="${x}" cy="${yR(r.C)}" r="${big}" fill="var(--kid)" stroke="var(--bg)" stroke-width="2"/><circle cx="${x}" cy="${yL(r.L)}" r="${big}" fill="var(--lead)" stroke="var(--bg)" stroke-width="2"/>`;
+    const hx=i%2?px(i)-bw/2:px(i)-pad;
+    o+=`<rect class="hit" data-i="${i}" x="${hx}" y="0" width="${bw/2+pad}" height="${H}" fill="transparent" style="cursor:pointer" tabindex="0" role="button" aria-label="${esc(pts[i].label)}"><title>${esc(pts[i].label)}: ${r.L} leaders, ${r.C} children, outdoor max ${r.thr}</title></rect>`});
+  if(!nar)o+=`<text transform="translate(12 ${m.t+ph/2}) rotate(-90)" text-anchor="middle" font-size="13" fill="var(--lead)" font-weight="700">Leaders</text><text transform="translate(${W-8} ${m.t+ph/2}) rotate(90)" text-anchor="middle" font-size="13" fill="var(--kid)" font-weight="700">Children</text>`;
+  svg.innerHTML=o;
+  const ne=$('notes');ne.style.paddingLeft=m.l+'px';ne.style.paddingRight=m.r+'px';ne.style.gridTemplateColumns=`repeat(${nt},minmax(0,1fr))`;
+  ne.querySelectorAll('.nt').forEach(c=>c.style.padding=`6px ${pad}px 0`);
+}
+const sd=s=>pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+function notes(){
+  const ne=$('notes');ne.hidden=!$('showNotes').checked||!pts.length;
+  const ent=x=>`<span class="${x.role==='leader'?'rl':'rc'}">${esc(x.name)}</span>`;
+  const cell=i=>{const r=rows[i],j=r.join.map(x=>`<span class="j">${ent(x)}</span>`).join(''),l=r.leave.map(x=>`<span class="x">${ent(x)}</span>`).join('');
+    return `<div data-i="${i}" class="${i===sel?'on':''}"><h5>${pts[i].end?'End':'Start'}</h5>${j+l||'<span class="none">No change</span>'}</div>`};
+  let h='';for(let t=0;t<pts.length/2;t++)h+=`<div class="nt">${cell(2*t)}${cell(2*t+1)}</div>`;
+  ne.innerHTML=h;
+}
+$('notes').addEventListener('click',e=>{const c=e.target.closest('[data-i]');if(c){sel=+c.dataset.i;render()}});
+$('showNotes').addEventListener('change',()=>{notes();draw()});
+const ro=new ResizeObserver(draw);ro.observe(svg);
+svg.addEventListener('click',e=>{const h=e.target.closest('.hit');if(h){sel=+h.dataset.i;render()}});
+svg.addEventListener('keydown',e=>{const h=e.target.closest('.hit');if(h&&(e.key==='Enter'||e.key===' ')){e.preventDefault();sel=+h.dataset.i;render()}});
+
+function detail(){
+  const d=$('detail');if(sel<0){d.innerHTML='<p class="mut">No time points yet.</p>';return}
+  const p=pts[sel],r=rows[sel],li=a=>a.length?`<ul>${a.map(x=>`<li>${esc(x.name)}<span class="tag ${x.role==='leader'?'l':'c'}">${x.role==='leader'?'Leader':'Child'}</span></li>`).join('')}</ul>`:'<p class="small mut" style="margin:0">Nobody</p>';
+  d.innerHTML=`<h3>${esc(p.label)}</h3><div class="small mut">${fd(p.date)}</div>
+  <div class="figs"><div><b style="color:var(--lead)">${r.L}</b><small>leaders</small></div><div><b style="color:var(--kid)">${r.C}</b><small>children</small></div><div><b style="color:var(--red)">${r.thr}</b><small>outdoor max</small></div></div>
+  <p class="st ${r.short?'bad':'good'}">${r.short?`Need ${r.need} leaders for ${r.C} children: short by ${r.short}.`:(r.C?`${r.need} leaders needed, ${r.L} in place.`:'No children counted.')}</p>
+  <h4>Joining here</h4>${li(r.join)}<h4>Leaving here</h4>${li(r.leave)}
+  <div class="nav"><button type="button" id="prv" ${sel?'':'disabled'}>Previous</button><button type="button" id="nxt" ${sel<pts.length-1?'':'disabled'}>Next</button></div>`;
+  $('prv').onclick=()=>{sel--;render()};$('nxt').onclick=()=>{sel++;render()};
+}
+function table(){
+  let h='';for(let i=0;i<pts.length;i+=2){const r=rows[i];h+=`<tr data-i="${i}" class="${(sel>>1)===(i>>1)?'sel':''}"><td><b>${esc(pts[i].t.name)}</b><br><span class="small mut">${fd(pts[i].date)} – ${fd(pts[i+1].date)}</span></td><td class="n">${r.L}</td><td class="n">${r.C}</td><td class="n">${r.thr}</td><td>${status(r)}</td><td>${names(r.join)}</td><td>${names(rows[i+1].leave)}</td></tr>`}
+  $('tbl').innerHTML=h||'<tr><td class="mut">No terms yet.</td></tr>';
+}
+$('tbl').addEventListener('click',e=>{const t=e.target.closest('tr[data-i]');if(t){sel=+t.dataset.i;render();$('chart').scrollIntoView({block:'nearest',behavior:'smooth'})}});
+
+const optHtml=(v,leave)=>(leave?`<option value="">Still here</option>`:'')+pts.filter(p=>p.end===!!leave).map(p=>`<option value="${esc(p.key)}" ${p.key===v?'selected':''}>${esc(p.t.name)}</option>`).join('')+(v&&!pts.some(p=>p.key===v&&p.end===!!leave)?`<option value="${esc(v)}" selected>(removed term)</option>`:'');
+function opts(){const j=$('pJoin').value,l=$('pLeave').value;$('pJoin').innerHTML=optHtml(j||pts[sel&~1]?.key);$('pLeave').innerHTML=optHtml(l,true)}
+
+const pending=new Set();
+function safe(k,fn){const a=document.activeElement;if(a&&a.matches('input')&&a.closest('#listT,#listL,#listC'))pending.add(fn);else fn()}
+document.addEventListener('focusout',()=>setTimeout(()=>{if(pending.size){const f=[...pending];pending.clear();f.forEach(x=>x())}},0));
+
+function lists(){
+  const idx=k=>{const i=pts.findIndex(p=>p.key===k);return i<0?1e9:i};
+  const srt=a=>a.sort((x,y)=>idx(x.join)-idx(y.join)||x.name.localeCompare(y.name));
+  const row=x=>`<li data-id="${esc(x.id)}"><span class="nm">${esc(x.name)}${x.sample?' <span class="small mut">(sample)</span>':''}</span><button type="button" class="danger rm">Remove</button>
+   <div class="ctl"><span class="mut">First</span><select data-f="join" aria-label="First term">${optHtml(x.join)}</select><span class="mut">Last</span><select data-f="leave" aria-label="Last term">${optHtml(x.leave||'',true)}</select></div></li>`;
+  const L=srt(people.filter(x=>x.role==='leader')),C=srt(people.filter(x=>x.role!=='leader'));
+  $('listL').innerHTML=L.map(row).join('')||'<li class="mut">No leaders yet.</li>';
+  $('listC').innerHTML=C.map(row).join('')||'<li class="mut">No children yet.</li>';
+  $('hL').textContent=`Leaders (${L.length})`;$('hC').textContent=`Children (${C.length})`;
+  $('sampleBar').hidden=!people.some(x=>x.sample);
+}
+for(const id of['listL','listC']){
+  $(id).addEventListener('change',e=>{const s=e.target.closest('select');if(!s)return;const p=people.find(x=>x.id===s.closest('li').dataset.id);if(!p)return;
+    const np={...p,[s.dataset.f]:s.value||null};
+    const ix=k=>pts.findIndex(q=>q.key===k);
+    if(np.leave&&ix(np.leave)<=ix(np.join)){note('Last term can’t be before the first term.');render();return}
+    put('people',np)});
+  $(id).addEventListener('click',e=>{const b=e.target.closest('.rm');if(!b)return;
+    if(b.dataset.c){del('people',b.closest('li').dataset.id)}else{b.dataset.c=1;b.textContent='Confirm remove';setTimeout(()=>{if(b.isConnected){delete b.dataset.c;b.textContent='Remove'}},4000)}});
+}
+$('addP').addEventListener('submit',e=>{e.preventDefault();const name=$('pName').value.trim();if(!name)return;
+  const join=$('pJoin').value,leave=$('pLeave').value||null,ix=k=>pts.findIndex(q=>q.key===k);
+  if(!join){note('Add a term first.');return}
+  if(leave&&ix(leave)<=ix(join)){note('Last term can’t be before the first term.');return}
+  put('people',{id:uid('p'),name,role:$('pRole').value,join,leave});$('pName').value='';$('pName').focus()});
+const roleUI=()=>{const c=$('pRole').value==='child',i=$('pName');$('pNameL').firstChild.textContent=c?'Initials':'Leader name';i.maxLength=c?5:60;i.placeholder=c?'e.g. AT':'e.g. Sam P'};
+$('pRole').addEventListener('change',roleUI);roleUI();
+$('pName').addEventListener('input',e=>{if($('pRole').value==='child'){const i=e.target;i.value=i.value.toUpperCase().replace(/[^A-Z.\- ]/g,'')}});
+$('clearSample').addEventListener('click',async e=>{const b=e.target;if(!b.dataset.c){b.dataset.c=1;b.textContent='Confirm: remove samples';return}
+  for(const p of people.filter(x=>x.sample))await del('people',p.id)});
+
+function termList(){
+  const ts=[...terms].sort((a,b)=>a.start<b.start?-1:1);
+  $('listT').innerHTML=ts.map(t=>`<li data-id="${esc(t.id)}"><span class="nm">${esc(t.name)}</span><button type="button" class="danger rmt">Remove</button>
+   <div class="ctl"><span class="mut">Starts</span><input type="date" data-f="start" value="${esc(t.start)}" aria-label="Start date"><span class="mut">Ends</span><input type="date" data-f="end" value="${esc(t.end)}" aria-label="End date"></div></li>`).join('')||'<li class="mut">No terms yet.</li>';
+}
+$('listT').addEventListener('change',e=>{const i=e.target.closest('input');if(!i||!i.value)return;const t=terms.find(x=>x.id===i.closest('li').dataset.id);if(!t)return;
+  const nt={...t,[i.dataset.f]:i.value};if(nt.end<nt.start){$('tMsg').textContent='End date must be on or after the start date.';return}$('tMsg').textContent='';put('terms',nt)});
+$('listT').addEventListener('click',e=>{const b=e.target.closest('.rmt');if(!b)return;const id=b.closest('li').dataset.id;
+  const used=people.filter(p=>[p.join,p.leave].some(k=>k&&k.split(':')[0]===id)).length;
+  if(used){$('tMsg').textContent=`Can't remove: ${used} ${used>1?'people join or leave':'person joins or leaves'} in this term. Move them first.`;return}
+  if(b.dataset.c)del('terms',id);else{b.dataset.c=1;b.textContent='Confirm remove'}});
+$('addT').addEventListener('submit',e=>{e.preventDefault();const name=$('tName').value.trim(),start=$('tStart').value,end=$('tEnd').value;
+  if(!name||!start||!end)return;if(end<start){$('tMsg').textContent='End date must be on or after the start date.';return}
+  $('tMsg').textContent='';put('terms',{id:uid('t'),name,start,end});e.target.reset()});
+
+function note(t){const n=$('note');n.textContent=t;n.hidden=false;clearTimeout(note.h);note.h=setTimeout(()=>n.hidden=true,6000)}
+const KEY='squirrelsRatios.v1';
+function save(){try{localStorage.setItem(KEY,JSON.stringify({terms,people,saved:new Date().toISOString()}));$('saveMsg').textContent='Saved on this device.'}catch(e){note('Couldn’t save on this device. Export a backup so you don’t lose changes.')}}
+async function put(col,obj){const a=col==='terms'?terms:people,i=a.findIndex(x=>x.id===obj.id);i<0?a.push(obj):(a[i]=obj);save();render()}
+async function del(col,id){if(col==='terms')terms=terms.filter(x=>x.id!==id);else people=people.filter(x=>x.id!==id);save();render()}
+const clean=d=>{
+  const str=(v,n)=>typeof v==='string'?v.slice(0,n):'',dt=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
+  const t=(Array.isArray(d?.terms)?d.terms:[]).map(x=>({id:str(x.id,40),name:str(x.name,40),start:dt(x.start),end:dt(x.end)})).filter(x=>x.id&&x.name&&x.start&&x.end);
+  const p=(Array.isArray(d?.people)?d.people:[]).map(x=>({id:str(x.id,40),name:str(x.name,60),role:x.role==='leader'?'leader':'child',join:str(x.join,60),leave:x.leave?str(x.leave,60):null,...(x.sample?{sample:true}:{})})).filter(x=>x.id&&x.name&&x.join);
+  return{terms:t,people:p}};
+function seed(){
+  terms=[{id:'t26a',name:'Autumn 2026',start:'2026-09-01',end:'2026-12-18'},{id:'t27s',name:'Spring 2027',start:'2027-01-04',end:'2027-03-25'},{id:'t27u',name:'Summer 2027',start:'2027-04-12',end:'2027-07-21'}];
+  const P=(n,r,j,l)=>({id:'s'+n.replace(/\W/g,''),name:n,role:r,join:j,leave:l||null,sample:true});
+  people=[P('Leader A','leader','t26a:s'),P('Leader B','leader','t26a:s','t27u:e'),P('Leader C','leader','t26a:s'),P('Leader D','leader','t27u:s')];
+  const ini=['AB','CD','EF','GH','JK','LM','NP','RS','TW','AC','BD','HM'];for(let i=1;i<=12;i++)people.push(P(ini[i-1],'child',i<=8?'t26a:s':i<=11?'t27s:s':'t27u:s',i<=3?'t27u:e':null));
+}
+let stored=null;try{stored=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
+if(stored){const c=clean(stored);terms=c.terms;people=c.people;$('saveMsg').textContent='Saved on this device.'}else{seed();$('saveMsg').textContent='Showing sample data. Your first change saves it on this device.'}
+render();
+$('exportBtn').addEventListener('click',()=>{
+  const b=new Blob([JSON.stringify({terms,people,exported:new Date().toISOString()},null,1)],{type:'application/json'}),a=document.createElement('a');
+  a.href=URL.createObjectURL(b);a.download=`squirrels-ratios-${todayStr}.json`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)});
+$('importFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const c=clean(JSON.parse(await f.text()));if(!c.terms.length)throw 0;terms=c.terms;people=c.people;save();sel=-1;render();note(`Imported ${c.terms.length} terms and ${c.people.length} people.`)}
+  catch(err){note('That file isn’t a ratio tracker backup.')}});
+}
+</script>
+
+
+</body>
+</html>
