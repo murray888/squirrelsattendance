@@ -117,7 +117,7 @@ h3.ph{font-size:18px;margin:0 0 4px}
   <h2>Leaders and children</h2>
   <p class="small mut" style="margin:-4px 0 12px">Starters count from the start of their first term. Leavers stay counted until the end of their last term. Count every leader who can be included in the ratio. Children are recorded by initials only.</p>
   <form class="add" id="addP">
-    <label id="pNameL">Initials<input type="text" id="pName" required maxlength="5" placeholder="e.g. AT" autocapitalize="characters"></label>
+    <label id="pNameL">Initials<input type="text" id="pName" required maxlength="5" placeholder="e.g. AT"></label>
     <label>Role<select id="pRole"><option value="child">Child</option><option value="leader">Leader</option></select></label>
     <label>First term<select id="pJoin"></select></label>
     <label>Last term<select id="pLeave"></select></label>
@@ -287,7 +287,7 @@ $('addP').addEventListener('submit',e=>{e.preventDefault();const name=$('pName')
   put('people',{id:uid('p'),name,role:$('pRole').value,join,leave});$('pName').value='';$('pName').focus()});
 const roleUI=()=>{const c=$('pRole').value==='child',i=$('pName');$('pNameL').firstChild.textContent=c?'Initials':'Leader name';i.maxLength=c?5:60;i.placeholder=c?'e.g. AT':'e.g. Sam P'};
 $('pRole').addEventListener('change',roleUI);roleUI();
-$('pName').addEventListener('input',e=>{if($('pRole').value==='child'){const i=e.target;i.value=i.value.toUpperCase().replace(/[^A-Z0-9.\- ]/g,'')}});
+$('pName').addEventListener('input',e=>{if($('pRole').value==='child'){const i=e.target;i.value=i.value.replace(/[^A-Za-z0-9.\- ]/g,'')}});
 $('clearSample').addEventListener('click',async e=>{const b=e.target;if(!b.dataset.c){b.dataset.c=1;b.textContent='Confirm: remove samples';return}
   for(const p of people.filter(x=>x.sample))await del('people',p.id)});
 
