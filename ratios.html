@@ -286,7 +286,7 @@ $('addP').addEventListener('submit',e=>{e.preventDefault();const name=$('pName')
   put('people',{id:uid('p'),name,role:$('pRole').value,join,leave});$('pName').value='';$('pName').focus()});
 const roleUI=()=>{const c=$('pRole').value==='child',i=$('pName');$('pNameL').firstChild.textContent=c?'Initials':'Leader name';i.maxLength=c?5:60;i.placeholder=c?'e.g. AT':'e.g. Sam P'};
 $('pRole').addEventListener('change',roleUI);roleUI();
-$('pName').addEventListener('input',e=>{if($('pRole').value==='child'){const i=e.target;i.value=i.value.toUpperCase().replace(/[^A-Z.\- ]/g,'')}});
+$('pName').addEventListener('input',e=>{if($('pRole').value==='child'){const i=e.target;i.value=i.value.toUpperCase().replace(/[^A-Z0-9.\- ]/g,'')}});
 $('clearSample').addEventListener('click',async e=>{const b=e.target;if(!b.dataset.c){b.dataset.c=1;b.textContent='Confirm: remove samples';return}
   for(const p of people.filter(x=>x.sample))await del('people',p.id)});
 
