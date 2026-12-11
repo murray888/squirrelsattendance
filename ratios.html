@@ -144,8 +144,9 @@ h3.ph{font-size:18px;margin:0 0 4px}
 </section>
 
 <section class="band" id="backup">
-  <h2>Backup</h2>
-  <p class="small mut" style="margin:-4px 0 12px"><span id="saveMsg"></span> Only you can edit it: the data stays in this browser and nothing is sent to GitHub. Export a backup to keep a copy or move it to another device.</p>
+  <h2>Data and backup</h2>
+  <p class="small mut" style="margin:-4px 0 12px"><span id="saveMsg"></span> Data is kept in the same Google Sheet as the parent helper tracker, on a tab called “Ratios”. Importing a backup replaces everything on that tab.</p>
+  <div class="note" id="setup" hidden><b>One-off setup:</b> in the parent tracker’s Google Sheet, add a tab named <b>Ratios</b> with this header row in A1–H1: <code>id</code> <code>type</code> <code>name</code> <code>role</code> <code>start</code> <code>end</code> <code>join</code> <code>leave</code>. Then reload this page.</div>
   <div class="add"><button type="button" class="pri" id="exportBtn">Export backup</button><label class="pri" style="flex-direction:row;align-items:center"><span style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);font-weight:700;font-size:16px;color:var(--ink);cursor:pointer">Import backup</span><input type="file" id="importFile" accept="application/json,.json" style="position:absolute;width:1px;height:1px;opacity:0"></label></div>
 </section>
 
@@ -305,32 +306,49 @@ $('addT').addEventListener('submit',e=>{e.preventDefault();const name=$('tName')
   if(!name||!start||!end)return;if(end<start){$('tMsg').textContent='End date must be on or after the start date.';return}
   $('tMsg').textContent='';put('terms',{id:uid('t'),name,start,end});e.target.reset()});
 
-function note(t){const n=$('note');n.textContent=t;n.hidden=false;clearTimeout(note.h);note.h=setTimeout(()=>n.hidden=true,6000)}
-const KEY='squirrelsRatios.v1';
-function save(){try{localStorage.setItem(KEY,JSON.stringify({terms,people,saved:new Date().toISOString()}));$('saveMsg').textContent='Saved on this device.'}catch(e){note('Couldn’t save on this device. Export a backup so you don’t lose changes.')}}
-async function put(col,obj){const a=col==='terms'?terms:people,i=a.findIndex(x=>x.id===obj.id);i<0?a.push(obj):(a[i]=obj);save();render()}
-async function del(col,id){if(col==='terms')terms=terms.filter(x=>x.id!==id);else people=people.filter(x=>x.id!==id);save();render()}
+function note(t,stay){const n=$('note');n.textContent=t;n.hidden=false;clearTimeout(note.h);if(!stay)note.h=setTimeout(()=>n.hidden=true,6000)}
+// Same Stein (Google Sheet) storage as the parent helper tracker. Sheet tab "Ratios", header row: id,type,name,role,start,end,join,leave
+const STEIN_API_URL="https://api.steinhq.com/v1/storages/6a46cd0d92b1163e9713c2e0",SHEET="Ratios",API=STEIN_API_URL+'/'+SHEET;
+const msg=t=>$('saveMsg').textContent=t;
+const isoDate=v=>{v=String(v??'').trim();if(/^\d{4}-\d{2}-\d{2}$/.test(v))return v;const m=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:''};
+const termRow=t=>({id:t.id,type:'term',name:t.name,role:'',start:t.start,end:t.end,join:'',leave:''});
+const personRow=p=>({id:p.id,type:'person',name:p.name,role:p.role,start:'',end:'',join:p.join,leave:p.leave||''});
+const toRow=(col,o)=>col==='terms'?termRow(o):personRow(o);
+async function api(method,body){const r=await fetch(API,{method,headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body)});const j=await r.json().catch(()=>null);if(!r.ok||(j&&j.error))throw new Error(j?.error||r.status);return j}
+let busy=0;const saving=async f=>{busy++;msg('Saving…');try{await f();msg('Saved to the shared Google Sheet.')}catch(e){note('Couldn’t save to the Google Sheet. Check your connection and try again.',1);msg('Not saved.');await load()}finally{busy--}};
+async function put(col,obj){
+  const a=col==='terms'?terms:people,i=a.findIndex(x=>x.id===obj.id),isNew=i<0;isNew?a.push(obj):(a[i]=obj);render();
+  await saving(async()=>{const row=toRow(col,obj);if(isNew)await api('POST',[row]);else{const{id,...set}=row;await api('PUT',{condition:{id},set})}});
+}
+async function del(col,id){
+  if(col==='terms')terms=terms.filter(x=>x.id!==id);else people=people.filter(x=>x.id!==id);render();
+  await saving(()=>api('DELETE',{condition:{id}}));
+}
+async function load(){
+  try{
+    const rows=await api('GET');if(!Array.isArray(rows))throw new Error('bad');
+    const ok=rows.filter(r=>r&&r.id);
+    terms=ok.filter(r=>r.type==='term').map(r=>({id:String(r.id),name:String(r.name||''),start:isoDate(r.start),end:isoDate(r.end)})).filter(t=>t.start&&t.end);
+    people=ok.filter(r=>r.type==='person').map(r=>({id:String(r.id),name:String(r.name||''),role:r.role==='leader'?'leader':'child',join:String(r.join||''),leave:r.leave?String(r.leave):null})).filter(p=>p.join);
+    $('setup').hidden=true;msg(terms.length?'Saved to the shared Google Sheet.':'The sheet is empty. Import your backup file below, or add terms.');render();
+  }catch(e){$('setup').hidden=false;msg('Not connected.');$('verdict').textContent='Couldn’t load the ratio data from the Google Sheet.';}
+}
 const clean=d=>{
   const str=(v,n)=>typeof v==='string'?v.slice(0,n):'',dt=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
   const t=(Array.isArray(d?.terms)?d.terms:[]).map(x=>({id:str(x.id,40),name:str(x.name,40),start:dt(x.start),end:dt(x.end)})).filter(x=>x.id&&x.name&&x.start&&x.end);
-  const p=(Array.isArray(d?.people)?d.people:[]).map(x=>({id:str(x.id,40),name:str(x.name,60),role:x.role==='leader'?'leader':'child',join:str(x.join,60),leave:x.leave?str(x.leave,60):null,...(x.sample?{sample:true}:{})})).filter(x=>x.id&&x.name&&x.join);
+  const p=(Array.isArray(d?.people)?d.people:[]).map(x=>({id:str(x.id,40),name:str(x.name,60),role:x.role==='leader'?'leader':'child',join:str(x.join,60),leave:x.leave?str(x.leave,60):null})).filter(x=>x.id&&x.name&&x.join);
   return{terms:t,people:p}};
-function seed(){
-  terms=[{id:'t26a',name:'Autumn 2026',start:'2026-09-01',end:'2026-12-18'},{id:'t27s',name:'Spring 2027',start:'2027-01-04',end:'2027-03-25'},{id:'t27u',name:'Summer 2027',start:'2027-04-12',end:'2027-07-21'}];
-  const P=(n,r,j,l)=>({id:'s'+n.replace(/\W/g,''),name:n,role:r,join:j,leave:l||null,sample:true});
-  people=[P('Leader A','leader','t26a:s'),P('Leader B','leader','t26a:s','t27u:e'),P('Leader C','leader','t26a:s'),P('Leader D','leader','t27u:s')];
-  const ini=['AB','CD','EF','GH','JK','LM','NP','RS','TW','AC','BD','HM'];for(let i=1;i<=12;i++)people.push(P(ini[i-1],'child',i<=8?'t26a:s':i<=11?'t27s:s':'t27u:s',i<=3?'t27u:e':null));
-}
-let stored=null;try{stored=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
-if(stored){const c=clean(stored);terms=c.terms;people=c.people;$('saveMsg').textContent='Saved on this device.'}else{seed();$('saveMsg').textContent='Showing sample data. Your first change saves it on this device.'}
-render();
+msg('Loading from the Google Sheet…');render();load();
 $('exportBtn').addEventListener('click',()=>{
   const b=new Blob([JSON.stringify({terms,people,exported:new Date().toISOString()},null,1)],{type:'application/json'}),a=document.createElement('a');
   a.href=URL.createObjectURL(b);a.download=`squirrels-ratios-${todayStr}.json`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)});
 $('importFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
-  try{const c=clean(JSON.parse(await f.text()));if(!c.terms.length)throw 0;terms=c.terms;people=c.people;save();sel=-1;render();note(`Imported ${c.terms.length} terms and ${c.people.length} people.`)}
-  catch(err){note('That file isn’t a ratio tracker backup.')}});
+  let c;try{c=clean(JSON.parse(await f.text()));if(!c.terms.length)throw 0}catch(err){note('That file isn’t a ratio tracker backup.');return}
+  await saving(async()=>{await api('DELETE',{condition:{type:'person'}}).catch(()=>{});await api('DELETE',{condition:{type:'term'}}).catch(()=>{});
+    await api('POST',[...c.terms.map(termRow),...c.people.map(personRow)])});
+  await load();note(`Imported ${c.terms.length} terms and ${c.people.length} people into the Google Sheet.`)});
 }
+</script>
 </script>
 
 
