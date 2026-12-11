@@ -115,7 +115,7 @@ h3.ph{font-size:18px;margin:0 0 4px}
 </style>
 <section class="band">
   <h2>Leaders and children</h2>
-  <p class="small mut" style="margin:-4px 0 12px">Starters count from the start of their first term. Leavers stay counted until the end of their last term. Count every leader who can be included in the ratio. Children are recorded by initials only.</p>
+  <p class="small mut" style="margin:-4px 0 12px">“Already in place” means they were there before the first term and aren’t shown as joining. Starters count from the start of their first term. Leavers stay counted until the end of their last term. Count every leader who can be included in the ratio. Children are recorded by initials only.</p>
   <form class="add" id="addP">
     <label id="pNameL">Initials<input type="text" id="pName" required maxlength="5" placeholder="e.g. AT"></label>
     <label>Role<select id="pRole"><option value="child">Child</option><option value="leader">Leader</option></select></label>
@@ -165,12 +165,12 @@ function compute(){
   const ts=[...terms].sort((a,b)=>a.start<b.start?-1:1);
   pts=[];ts.forEach(t=>{pts.push({key:t.id+':s',t,end:false,date:t.start,label:t.name+' start'});pts.push({key:t.id+':e',t,end:true,date:t.end,label:t.name+' end'})});
   const ix={};pts.forEach((p,i)=>ix[p.key]=i);
-  const pos=p=>{let j=ix[p.join]??-1,l=p.leave?(ix[p.leave]??Infinity):Infinity;if(j>=0&&j%2)j=j+1<pts.length?j+1:-1;if(l!==Infinity&&l%2===0)l--;return{j,l}};
+  const pos=p=>{let j=p.join==='before'?0:(ix[p.join]??-1),l=p.leave?(ix[p.leave]??Infinity):Infinity;if(j>=0&&j%2)j=j+1<pts.length?j+1:-1;if(l!==Infinity&&l%2===0)l--;return{j,l}};
   rows=pts.map((p,i)=>{
     const here=people.filter(x=>{const q=pos(x);return q.j>=0&&q.j<=i&&i<=q.l});
     const L=here.filter(x=>x.role==='leader').length,C=here.length-L;
     const thr=Math.max(0,L-1)*4,need=C?Math.ceil(C/4)+1:0,short=Math.max(0,need-L);
-    return{L,C,thr,need,short,join:people.filter(x=>pos(x).j===i),leave:people.filter(x=>pos(x).l===i)};
+    return{L,C,thr,need,short,join:people.filter(x=>x.join!=='before'&&pos(x).j===i),leave:people.filter(x=>pos(x).l===i)};
   });
   if(sel<0||sel>=pts.length){let c=0;pts.forEach((p,i)=>{if(p.date<=todayStr)c=i});sel=pts.length?c:-1}
 }
@@ -253,7 +253,7 @@ function table(){
 }
 $('tbl').addEventListener('click',e=>{const t=e.target.closest('tr[data-i]');if(t){sel=+t.dataset.i;render();$('chart').scrollIntoView({block:'nearest',behavior:'smooth'})}});
 
-const optHtml=(v,leave)=>(leave?`<option value="">Still here</option>`:'')+pts.filter(p=>p.end===!!leave).map(p=>`<option value="${esc(p.key)}" ${p.key===v?'selected':''}>${esc(p.t.name)}</option>`).join('')+(v&&!pts.some(p=>p.key===v&&p.end===!!leave)?`<option value="${esc(v)}" selected>(removed term)</option>`:'');
+const optHtml=(v,leave)=>(leave?`<option value="">Still here</option>`:`<option value="before" ${v==='before'?'selected':''}>Already in place</option>`)+pts.filter(p=>p.end===!!leave).map(p=>`<option value="${esc(p.key)}" ${p.key===v?'selected':''}>${esc(p.t.name)}</option>`).join('')+(v&&v!=='before'&&!pts.some(p=>p.key===v&&p.end===!!leave)?`<option value="${esc(v)}" selected>(removed term)</option>`:'');
 function opts(){const j=$('pJoin').value,l=$('pLeave').value;$('pJoin').innerHTML=optHtml(j||pts[sel&~1]?.key);$('pLeave').innerHTML=optHtml(l,true)}
 
 const pending=new Set();
@@ -261,7 +261,7 @@ function safe(k,fn){const a=document.activeElement;if(a&&a.matches('input')&&a.c
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pending.size){const f=[...pending];pending.clear();f.forEach(x=>x())}},0));
 
 function lists(){
-  const idx=k=>{const i=pts.findIndex(p=>p.key===k);return i<0?1e9:i};
+  const idx=k=>{if(k==='before')return -1;const i=pts.findIndex(p=>p.key===k);return i<0?1e9:i};
   const srt=a=>a.sort((x,y)=>idx(x.join)-idx(y.join)||x.name.localeCompare(y.name));
   const row=x=>`<li data-id="${esc(x.id)}"><span class="nm">${esc(x.name)}${x.sample?' <span class="small mut">(sample)</span>':''}</span><button type="button" class="danger rm">Remove</button>
    <div class="ctl"><span class="mut">First</span><select data-f="join" aria-label="First term">${optHtml(x.join)}</select><span class="mut">Last</span><select data-f="leave" aria-label="Last term">${optHtml(x.leave||'',true)}</select></div></li>`;
